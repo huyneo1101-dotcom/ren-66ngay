@@ -1,4 +1,4 @@
-var CACHE = "ren-v3-dongbo";
+var CACHE = "ren-v4-tabular";
 var ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg", "./icon-maskable.svg"];
 
 self.addEventListener("install", function (e) {
