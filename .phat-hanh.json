@@ -1,0 +1,9 @@
+{
+  "viec": "chạy bộ ca rồi đẩy lên GitHub Pages",
+  "ghi_chu": "Kho GitHub `ren-66ngay` phục vụ GitHub Pages thẳng từ nhánh `main`, thư mục gốc (đo 23/08/2026 bằng `gh api repos/huyneo1101-dotcom/ren-66ngay/pages`), nên đẩy chỉ là một lượt push. Chuỗi chạy dưới khoá của HeThong/khoa-app.py để hai phiên không đè bản dựng lên nhau. Khoá `dia_chi` để HeThong/giao-app.py đo được bản NGƯỜI DÙNG ĐANG THẤY sau khi đẩy. ⚠ Pages dựng lại mất vài chục giây, bản mới chưa hiện ngay sau khi push.",
+  "lenh": [
+    "/opt/homebrew/bin/node /Users/Huy/Claude/App/Ren66/test-tinh-chuoi.mjs",
+    "git -C /Users/Huy/Claude/App/Ren66 push origin main"
+  ],
+  "dia_chi": "https://huyneo1101-dotcom.github.io/ren-66ngay/"
+}
