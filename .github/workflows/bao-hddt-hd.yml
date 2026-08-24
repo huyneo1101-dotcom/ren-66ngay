@@ -1,0 +1,110 @@
+name: Báo HĐĐT Hương Diện qua Telegram (bot Hương Diện)
+
+# QD-169 (Huy chốt 24/08/2026): mọi nội dung liên quan HƯƠNG DIỆN đi bot @huongdien_bot,
+# cấm gửi @ren66_bot. `bao-hddt.yml` cũ trong đúng repo này dùng secret TELEGRAM_BOT_TOKEN
+# — token của bot Rèn (@ren66_bot, chat riêng "Huy D") — nên HĐĐT chưa phát hành của cửa
+# hàng đang lẫn vào bot việc cá nhân. Workflow này TÁCH RIÊNG, dùng cặp secret khác:
+# TELEGRAM_HUONGDIEN_BOT_TOKEN / TELEGRAM_HUONGDIEN_CHAT_ID (cắm 24/08/2026, cùng token
+# với /Users/Huy/Claude/.huongdien-bot mà HuongDien/chot-so-ngay.py và bao-cao-tuan.py
+# đang dùng trên máy).
+#
+# VÌ SAO REPO NÀY VẪN LÀ ren-66ngay: token bot chỉ tồn tại dưới dạng GitHub Secret, không
+# có bản local; cắm ở đây là dùng lại đúng hạ tầng relay đã có (`gh workflow run`), chỉ
+# đổi CẶP SECRET dùng tới, không đụng ba workflow còn lại của repo (chúng giữ nguyên
+# TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID — bot Rèn, đúng việc cá nhân của Huy).
+#
+# Gọi từ máy:
+#   gh workflow run bao-hddt-hd.yml -R huyneo1101-dotcom/ren-66ngay -f noi_dung="..."
+#
+# CHỈ workflow_dispatch — không cron. Nó là cái loa, không phải cái đồng hồ.
+
+on:
+  workflow_dispatch:
+    inputs:
+      noi_dung:
+        description: 'Nội dung tin nhắn (hỗ trợ thẻ HTML: <b> <i> <code>)'
+        required: false
+        type: string
+      kiem_kenh:
+        description: 'Chỉ SOI xem TELEGRAM_HUONGDIEN_CHAT_ID gồm những ai — KHÔNG gửi gì'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bao-hddt-hd
+  cancel-in-progress: false
+
+jobs:
+  bao:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Soi kênh nhận
+        if: ${{ inputs.kiem_kenh }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_HUONGDIEN_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_HUONGDIEN_CHAT_ID }}
+        run: |
+          set -uo pipefail
+          echo "Số chat trong TELEGRAM_HUONGDIEN_CHAT_ID: $(echo "${TELEGRAM_CHAT_ID}" | tr ',' '\n' | grep -c .)"
+          for chat in $(echo "${TELEGRAM_CHAT_ID}" | tr ',' ' '); do
+            curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getChat" \
+                 --data-urlencode "chat_id=${chat}" -o /tmp/chat.json
+            echo "--- một chat ---"
+            python3 -c "import json;d=json.load(open('/tmp/chat.json')).get('result',{});print('  loai:',d.get('type'));print('  ten :',d.get('title') or ((d.get('first_name') or '')+' '+(d.get('last_name') or '')).strip())"
+          done
+          echo
+          echo "ĐỌC KẾT QUẢ: loai=private => chat RIÊNG 1-1."
+          echo "             loai=group/supergroup/channel => CÓ người khác đọc được."
+
+      - name: Gửi Telegram
+        if: ${{ !inputs.kiem_kenh }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_HUONGDIEN_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_HUONGDIEN_CHAT_ID }}
+          NOI_DUNG: ${{ inputs.noi_dung }}
+        run: |
+          set -uo pipefail
+
+          # KHÔNG "thiếu secret thì thoát êm" — repo này ĐÃ cắm secret, thiếu = HỎNG.
+          if [ -z "${TELEGRAM_BOT_TOKEN}" ] || [ -z "${TELEGRAM_CHAT_ID}" ]; then
+            echo "::error::Thiếu TELEGRAM_HUONGDIEN_BOT_TOKEN hoặc TELEGRAM_HUONGDIEN_CHAT_ID — không gửi được."
+            exit 1
+          fi
+
+          # ⛔ CHỈ GỬI CHO NGƯỜI ĐẦU TIÊN trong danh sách — số liệu kinh doanh, không phải
+          # bản tin. Mai kia thêm người vào secret là rò ngay mà không ai hay nếu không có
+          # chốt này.
+          MUC_TIEU=$(echo "${TELEGRAM_CHAT_ID}" | cut -d',' -f1 | tr -d ' ')
+          if [ -z "${MUC_TIEU}" ]; then
+            echo "::error::Không xác định được chat đích."
+            exit 1
+          fi
+
+          curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getChat" \
+               --data-urlencode "chat_id=${MUC_TIEU}" -o /tmp/dich.json
+          LOAI=$(python3 -c "import json;print(json.load(open('/tmp/dich.json')).get('result',{}).get('type',''))")
+          TEN=$(python3 -c "import json;d=json.load(open('/tmp/dich.json')).get('result',{});print(d.get('title') or ((d.get('first_name') or '')+' '+(d.get('last_name') or '')).strip())")
+          echo "Người nhận: ${TEN} (loại: ${LOAI})"
+
+          if [ "${LOAI}" != "private" ]; then
+            echo "::error::Chat đích loại '${LOAI}' — KHÔNG phải chat riêng. Từ chối gửi số liệu kinh doanh."
+            exit 1
+          fi
+
+          ma=$(curl -sS -o /tmp/tg-resp.json -w '%{http_code}' \
+                 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                 --data-urlencode "chat_id=${MUC_TIEU}" \
+                 --data-urlencode "text=${NOI_DUNG}" \
+                 -d "parse_mode=HTML" \
+                 -d "disable_web_page_preview=true" || echo "000")
+          echo "HTTP ${ma}"
+          if [ "${ma}" != "200" ]; then
+            echo "  phản hồi: $(cat /tmp/tg-resp.json 2>/dev/null | head -c 500)"
+            echo "::error::Không gửi được."
+            exit 1
+          fi
+          echo "Đã gửi xong — 1 người nhận (bot Hương Diện)."
