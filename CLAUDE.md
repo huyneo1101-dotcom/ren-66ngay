@@ -15,6 +15,7 @@ App web một-file. Không build step, không framework, không package.json. S�
 | Nhận nút tick từ Telegram | `.github/scripts/tick_bot.py` + `.github/workflows/tick-bot.yml` |
 | Cắm token Telegram | `.github/scripts/setup-telegram.py` — chạy một lần, xem docstring |
 | Lịch nhắc | `.github/workflows/notify-telegram.yml` — 14:00 UTC = 21:00 VN |
+| Giữ nhịp kho | `.github/workflows/giu-nhip.yml` — GitHub tự TẮT mọi lịch khi kho công khai 60 ngày không hoạt động (đã dính 28/10/2026, state `disabled_inactivity`); workflow này ghi commit nhịp tim ngày 1 và 16 mỗi tháng, rồi soi `state` của 3 lịch (`notify-telegram`, `nhac-viec-hen`, `tick-bot`). Bị tắt thì `gh workflow enable <tên>.yml -R huyneo1101-dotcom/ren-66ngay` |
 
 Dữ liệu: `localStorage["ren.v2"]` (state), `localStorage["ren.sync"]` (mã đồng bộ — **để riêng
 có chủ đích**, xem dưới).

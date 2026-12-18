@@ -1,0 +1,70 @@
+name: Giữ nhịp kho (chống GitHub tự tắt lịch)
+
+# GitHub tự TẮT mọi workflow có `schedule` khi kho công khai 60 ngày không có hoạt động
+# (tài liệu GitHub: "In a public repository, scheduled workflows are automatically disabled when
+# no repository activity has occurred in 60 days"). Đã dính thật: 28/10/2026 cả ba lịch
+# (nhắc kỷ luật, nhắc việc đã hẹn, nhận nút tick) chuyển state `disabled_inactivity`, tới
+# 18/12/2026 mới phát hiện — gần 50 ngày không một tin nhắc nào.
+#
+# Cách giữ: cứ nửa tháng ghi MỘT commit nhịp tim vào `.github/giu-nhip.txt`. Đây là cách
+# efrecon/gh-action-keepalive dùng (commit đánh dấu ngày lên nhánh mặc định). Cách thứ nhất của
+# chính dự án đó — bật/tắt lại các workflow qua API — được chính README ghi là KHÔNG vượt được
+# hạn của GitHub, nên không dựa vào API để giữ sống, chỉ dùng API để KÊU báo (bước cuối).
+#
+# ⚠ CHƯA ĐO ĐƯỢC: commit do GITHUB_TOKEN ghi có được GitHub tính là "hoạt động" hay không —
+# tài liệu GitHub không định nghĩa "hoạt động". Chỉ có thể chứng minh sau 60 ngày. Vì thế bước
+# cuối làm job ĐỎ (GitHub gửi thông báo thất bại) nếu thấy workflow nào có lịch mà không còn
+# `active`, và lớp canh ở máy Huy đọc cùng trường `state` để kêu.
+#
+# Chu kỳ 15 ngày (không phải 30) để có dư 4 lượt nằm trong hạn 60 ngày: lỡ trễ hay lỡ hụt một
+# hai lượt vẫn chưa chạm hạn. Workflow này tự ghi commit nên chính nó không bị tắt vì lý do này.
+on:
+  schedule:
+    - cron: '23 3 1,16 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: giu-nhip
+  cancel-in-progress: false
+
+jobs:
+  giu-nhip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ghi commit nhịp tim
+        run: |
+          set -euo pipefail
+          printf 'nhip tim %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > .github/giu-nhip.txt
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/giu-nhip.txt
+          git commit -m "Nhịp tim kho: giữ lịch workflow không bị GitHub tự tắt"
+          git push
+
+      # Kêu nếu có workflow có lịch mà không còn `active` (bị tắt vì lý do nào cũng vậy).
+      # Thử bật lại một lần rồi vẫn đánh đỏ job, để Huy biết chứ không êm.
+      - name: Soi trạng thái các workflow có lịch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          hong=0
+          for f in notify-telegram nhac-viec-hen tick-bot giu-nhip; do
+            st=$(gh api "repos/${REPO}/actions/workflows/${f}.yml" --jq .state)
+            echo "${f}: ${st}"
+            if [ "${st}" != "active" ]; then
+              hong=1
+              gh workflow enable "${f}.yml" -R "${REPO}" || true
+            fi
+          done
+          if [ "${hong}" != "0" ]; then
+            echo "::error::Có workflow có lịch không ở trạng thái active (đã thử bật lại)."
+            exit 1
+          fi
